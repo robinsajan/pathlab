@@ -1,5 +1,6 @@
 """Authenticated local service. All writes run in a single serialized SQLite transaction."""
 import base64,hashlib,json,os,re,secrets,sqlite3,threading,time
+from contextlib import nullcontext
 from collections import defaultdict,deque
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from http.cookies import SimpleCookie
@@ -49,9 +50,9 @@ def prepare(s):
         if o['status']!='Completed':
             for t in o['items']:t['review']=True
     return s
-def import_site(store):
+def import_site(store,*,allow_legacy=True,within_transaction=False):
     src=root/'backend/pathlab.sqlite'
-    if src.exists():
+    if allow_legacy and src.exists():
         old=sqlite3.connect(src.as_uri()+'?mode=ro',uri=True)
         try:
             check(old.execute('pragma integrity_check').fetchone()==('ok',),'Legacy database failed integrity check')
@@ -64,7 +65,7 @@ def import_site(store):
     from catalog_import import templates,SOURCE
     s.update(tests=templates(),catalogSource=SOURCE)
     prepare(s)
-    with store.db:
+    with (nullcontext() if within_transaction else store.db):
         for entry in s.pop('audit',[]): store.event('legacy','imported',entry.get('ref'),entry)
         store.save(s)
         store.event('system','migration.v1',details={'orders':len(s['orders']),'patients':len(s['patients'])})
@@ -316,8 +317,8 @@ class Service:
             return dict(file=base64.b64encode(json.dumps(data,indent=2).encode()).decode()),None
         check(s['version']==b.get('version'),'Data changed. Reload before saving.')
         req=required(b,'requestId')
-        try:store.db.execute('INSERT INTO requests VALUES(?,?)',(user,req))
-        except sqlite3.IntegrityError:raise ValueError('Already processed. Reload.')
+        inserted=store.db.execute('INSERT INTO requests VALUES(?,?) ON CONFLICT DO NOTHING',(user,req))
+        if not inserted.rowcount:raise ValueError('Already processed. Reload.')
         ref=i
         selected=None
         info={}
@@ -528,6 +529,7 @@ class Handler(SimpleHTTPRequestHandler):
         token=''
         action=''
         app=self.server.app
+        cookie_name=getattr(app.store,'cookie_name','shsession')
         try:
             self.connection.settimeout(10)
             port=self.server.server_port
@@ -539,7 +541,7 @@ class Handler(SimpleHTTPRequestHandler):
             check(0<size<500000)
             b=json.loads(self.rfile.read(size))
             action=b['action']
-            cookie=SimpleCookie(self.headers.get('Cookie','')).get('shsession')
+            cookie=SimpleCookie(self.headers.get('Cookie','')).get(cookie_name)
             token=cookie.value if cookie else ''
             with lock,app.store.db:
                 data,session=app.handle(b,token)
@@ -550,7 +552,7 @@ class Handler(SimpleHTTPRequestHandler):
             data={'error':str(exc) if isinstance(exc,RuleError) else 'Invalid request or operation failed'}
         payload=json.dumps(data).encode()
         self.send_response(200)
-        if session is not None:self.send_header('Set-Cookie','shsession='+session+'; HttpOnly; SameSite=Strict; Path=/')
+        if session is not None:self.send_header('Set-Cookie',cookie_name+'='+session+'; HttpOnly; SameSite=Strict; Path=/')
         self.send_header('Content-Type','application/json')
         self.send_header('Content-Length',str(len(payload)))
         self.end_headers()
@@ -559,6 +561,10 @@ class Handler(SimpleHTTPRequestHandler):
 def serve(store,port,server=None,development=False):
     server=server or ThreadingHTTPServer(('127.0.0.1',port),Handler)
     server.app=Service(store,development=development)
+    start_backups(store)
+    server.serve_forever()
+
+def start_backups(store):
     if store.folder:
         def backups():
             while True:
@@ -567,7 +573,6 @@ def serve(store,port,server=None,development=False):
                     except Exception:store.health='FAILED — check disk and recovery procedure'
                 time.sleep(3600)
         threading.Thread(target=backups,daemon=True).start()
-    server.serve_forever()
 
 
 

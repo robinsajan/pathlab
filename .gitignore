@@ -18,3 +18,4 @@ backend/private*/
 *.db
 .venv/
 .taste-skill/
+.neon

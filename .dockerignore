@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!backend/
+backend/**
+!backend/*.py
+backend/test*.py
+backend/fixture.py
+!backend/requirements.txt
+!backend/pdf_catalog.json
+!frontend/
+frontend/**
+!frontend/public/
+frontend/public/**
+!frontend/public/hospital-logo.png

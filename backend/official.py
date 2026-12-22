@@ -35,7 +35,9 @@ def abnormal(value,r,p):
 
 def render(o):
     for name,file in [('Regular','arial.ttf'),('Bold','arialbd.ttf')]:
-        pdfmetrics.registerFont(TTFont(name,str(Path(os.environ['WINDIR'])/'Fonts'/file)))
+        path = (Path(os.environ['WINDIR'])/'Fonts'/file if os.name=='nt' else
+                Path('/usr/share/fonts/truetype/dejavu')/('DejaVuSans-Bold.ttf' if name=='Bold' else 'DejaVuSans.ttf'))
+        pdfmetrics.registerFont(TTFont(name,str(path)))
     out=io.BytesIO()
     doc=SimpleDocTemplate(out,pagesize=A4,leftMargin=28,rightMargin=28,topMargin=80,bottomMargin=55,title=o['report'])
     def line(text,bold=False,size=10):

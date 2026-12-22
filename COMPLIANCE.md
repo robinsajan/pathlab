@@ -130,3 +130,13 @@ Review date 21 December 2026 · Windows single-site installation · Next.js expo
 
 - [x] Imported the 41 templates listed in [CATALOG.md](CATALOG.md), preserved historical snapshots and tested synthetic report generation. Source observations do not populate results. Page 19 spreadsheet errors and page 34 treatment instructions remain outside generated reports.
 - [ ] Lab review of transcription, units, inferred specimens, applicability of notes, reference intervals and abnormal flags for every template before clinical use. Confirm faint wording against the source. Set fees and verify billing before use.
+
+## Neon development integration
+
+- [x] Verified TLS with host validation, separate site key and isolated synthetic HTTP enrollment, ordering, approval, reconnection, PDF retrieval, audit and backup verification. The local SQLite site was not migrated.
+- [ ] Before clinical use review hosting location, access and retention, least-privilege database roles, key recovery, network outage behavior, concurrent load and a full recovery rehearsal. The Neon launcher currently enables development mode.
+
+## Railway deployment checks
+
+- [x] Verified the production API against synthetic Neon data for origin enforcement, setup protection, session flags, logout and catalog retrieval.
+- [ ] Verify the Linux container, hosted proxy, volume persistence, recovery and clinical workflows on the deployed service before use.

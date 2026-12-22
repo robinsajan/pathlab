@@ -90,3 +90,15 @@ New report is the large button at the top right. Unsaved changes still prompt fo
 See [the index](CATALOG.md). The one-time backend/catalog_import.py --apply operation replaced 13 entries with 41 templates. It verified a restore of backend/private/backups/1797850175865.shb before changing the catalog and checked the other data tables byte for byte, including 11 orders and 4 patients. A second backup followed the transaction. Reload open clients. The importer refuses to overwrite later edits on a second run.
 
 For rollback stop entries, back up current state and use the isolated restore procedure above with the pre-import backup on the same Windows profile. Reconcile subsequent activity before switching. Never overwrite later orders with an older database. The database backup does not include the scan images. Keep tests.pdf restricted. Use backend/catalog_import.py --scans with the original PDF and pypdfium2 to rebuild backend/private/catalog. Run backend/test_catalog.py and node check.cjs --pdf against synthetic data after catalog changes.
+
+## Neon Postgres development site
+
+Run npm ci and npm --prefix frontend ci, then install backend/requirements.txt in the Python runtime selected by start-neon.cmd. From the root run neon deploy for the linked project, npm run build and npm run start:neon. The server binds to http://127.0.0.1:4181. The first user creates master and enrolls a password and PIN. Keep the workstation restricted during first enrollment. The original SQLite site remains on 4180 using npm start. No local accounts, orders or patients are imported. Each site has its own session cookie and encryption key.
+
+The server reads DATABASE_URL for pooled requests and DATABASE_URL_UNPOOLED for schema setup from process variables, .env.local or .env in that order. Never expose these to client code. The shushrusha schema is created once. Re-running setup does not upgrade an existing schema. Do not point a different workstation at the database without a recovery plan. Use one service instance. Responses depend on network latency and availability. After interruption check the order before retrying.
+
+Preserve backend/private-neon/profile.key under the original Windows profile. Hourly verified encrypted backups use backend/private-neon/backups. Make a portable backup with a separate recovery passphrase and use the existing isolated SQLite restore procedure to validate it. A Neon branch restore alone cannot recover a lost key. For rollback stop the Neon service and start the original SQLite site. Reconcile any intervening activity separately. The sites do not synchronize.
+
+Run backend/test_neon.py explicitly with the configured Python interpreter for synthetic HTTP tests. It creates a random pathlab_test_ schema and removes that schema at completion. Check for leftover test schemas after interruption.
+
+See [Railway deployment](RAILWAY.md) for production startup, key transfer, persistent storage, verification and rollback.

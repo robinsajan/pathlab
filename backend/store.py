@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS requests(actor TEXT,request_id TEXT,PRIMARY KEY(actor
 PRAGMA user_version=1;
 """
 class Store:
+    ordering={'patients':'rowid','catalog':'rowid','orders':'rowid'}
+    keys={'employees':'login','patients':'id','catalog':'code'}
     def __init__(self,folder=None):
         self.folder=folder
         self.health='No backup yet'
@@ -87,23 +89,23 @@ class Store:
         if not row:return None
         s=self.unpack('meta',row[0])
         for table,field,key in [('patients','patients','id'),('catalog','tests','code'),('orders','orders','id')]:
-            s[field]=[self.unpack(table+str(i),p) for i,p in self.db.execute(f'SELECT {key},payload FROM {table} ORDER BY rowid')]
+            s[field]=[self.unpack(table+str(i),p) for i,p in self.db.execute(f'SELECT {key},payload FROM {table} ORDER BY {self.ordering[table]}')]
         s['orders'].sort(key=lambda x:-x['id'])
         s['accounts']={u:self.unpack('employees'+u,p) for u,p in self.db.execute('SELECT * FROM employees')}
         return s
     def save(self,s):
         db=self.db
         meta={k:v for k,v in s.items() if k not in ('accounts','orders','patients','tests','audit')}
-        db.execute('INSERT OR REPLACE INTO meta VALUES(1,?)',(self.pack('meta',meta),))
+        db.execute('INSERT INTO meta VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(self.pack('meta',meta),))
         for table,rows in [('employees',s['accounts'].items()),('patients',[(p['id'],p) for p in s['patients']]),('catalog',[(t['code'],t) for t in s['tests']])]:
             for i,x in rows:
-                db.execute(f'INSERT INTO {table} VALUES(?,?) ON CONFLICT DO UPDATE SET payload=excluded.payload',(i,self.pack(table+str(i),x)))
+                db.execute(f'INSERT INTO {table} VALUES(?,?) ON CONFLICT({self.keys[table]}) DO UPDATE SET payload=excluded.payload',(i,self.pack(table+str(i),x)))
         for o in s['orders']:
             i=o['id']
             db.execute('INSERT INTO orders VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(i,o['patient'],self.pack('orders'+str(i),o)))
-            db.execute('INSERT OR IGNORE INTO invoices VALUES(?,?,?,?)',(o['invoice'],i,o['total'],self.pack(o['invoice'],{k:o.get(k) for k in ['items','snapshot','discount','date']})))
+            db.execute('INSERT INTO invoices VALUES(?,?,?,?) ON CONFLICT DO NOTHING',(o['invoice'],i,o['total'],self.pack(o['invoice'],{k:o.get(k) for k in ['items','snapshot','discount','date']})))
             for j,p in enumerate(o['payments']):
-                db.execute('INSERT OR IGNORE INTO payments VALUES(?,?,?,?)',(i,j,p['amount'],self.pack(f'payment{i}/{j}',p)))
+                db.execute('INSERT INTO payments VALUES(?,?,?,?) ON CONFLICT DO NOTHING',(i,j,p['amount'],self.pack(f'payment{i}/{j}',p)))
             for a in o['samples']:
                 db.execute('INSERT INTO samples VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(a['id'],i,self.pack(a['id'],a)))
     def archive(self,o,pdf):
