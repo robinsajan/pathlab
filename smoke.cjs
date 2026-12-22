@@ -1,0 +1,33 @@
+const {chromium}=require('playwright-core')
+const {spawn}=require('child_process')
+const srv=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:4198,LAB_DB:':memory:'}})
+;(async()=>{
+const browser=await chromium.launch({channel:'msedge'})
+try{
+const p=await browser.newPage({viewport:{width:1440,height:960}})
+p.on('pageerror',e=>console.log(e.message))
+p.setDefaultTimeout(3000)
+const click=a=>p.locator('[data-do="'+a+'"]').first().click(), fill=(a,b)=>p.locator('[name="'+a+'"]').fill(b),submit=()=>p.locator('form button.primary').click()
+await p.goto('http://127.0.0.1:4198')
+await p.waitForSelector('.graph');await p.screenshot({path:'preview.png'})
+await click('setup');await fill('master','abcdefghijkl');await fill('user','1234567890');await submit()
+await click('new');await fill('name','Test Name');await fill('age','30');await p.locator('[name=items]').first().check();await submit()
+await click('payment:1');await submit();await click('results:1');await fill('results','Example');await p.selectOption('[name=status]','Completed');await submit()
+await click('invoice:1');await click('close');await click('logout');await p.selectOption('[name=role]','user');await fill('password','1234567890');await submit()
+await p.waitForSelector('.graph')
+const result=await p.evaluate(async()=>{let post=b=>fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let s=await(await post({action:'state'})).json();return [s.role,s.orders[0].status,s.orders[0].payments,(await post({action:'test',version:s.version,name:'x',sample:'y',price:1})).status]})
+const assert=require('node:assert/strict')
+assert.deepEqual([result[0],result[1],result[2][0].amount,result[3]],['user','Completed',350,400])
+await click('go:Patients');await click('history:1');await click('patient:1');await fill('name','Updated Name');await submit()
+await p.getByText('Updated Name').first().waitFor()
+await click('go:Reports');await click('open:1')
+assert.match(await p.locator('dialog').innerText(),/Test Name/)
+await click('close');await click('new');await p.selectOption('#pick','1');await p.locator('[name=items]').first().check();await submit()
+await click('results:2')
+assert.equal(await p.locator('select[name=status] option').count(),3)
+assert.equal(await p.evaluate(async()=>{const post=b=>fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const s=await(await post({action:'state'})).json();return (await post({action:'results',id:2,status:'Completed',results:['test'],version:s.version})).status}),400)
+console.log('PathLab workflow and role checks passed')
+} finally{await browser.close()}
+})().finally(()=>srv.kill())
+
+
